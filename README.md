@@ -1,36 +1,139 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# PymeLaboral
 
-## Getting Started
+Plataforma SaaS multi-tenant para gestionar el cumplimiento laboral de PYMEs chilenas. Automatiza contratos, liquidaciones, cotizaciones previsionales, vacaciones, Ley Karin y mas.
 
-First, run the development server:
+## Stack Tecnologico
+
+- **Frontend**: Next.js 16 + React 19 + Tailwind v4 + shadcn/ui
+- **Backend**: Next.js API Routes + Prisma 7
+- **Base de datos**: PostgreSQL (Neon)
+- **Auth**: NextAuth v5 (JWT + Credentials)
+- **IA**: Claude Haiku (Anthropic SDK) - asistente laboral chileno
+- **Email**: Resend - emails inteligentes (urgentes, resumen, recordatorio)
+- **PDF**: jsPDF (liquidaciones, contratos, finiquitos, RIOHS)
+
+## Instalacion
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+git clone <repo>
+cd pymelaboral
+npm install
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Variables de Entorno
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Crear archivo `.env` con:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```env
+# Base de datos (Neon)
+DATABASE_URL="postgresql://..."
 
-## Learn More
+# Auth
+NEXTAUTH_SECRET="secret-random-largo"
+NEXTAUTH_URL="http://localhost:3000"
 
-To learn more about Next.js, take a look at the following resources:
+# Anthropic (Chat IA)
+ANTHROPIC_API_KEY="sk-ant-..."
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+# Email (Resend)
+RESEND_API_KEY="re_..."
+EMAIL_FROM="PymeLaboral <onboarding@resend.dev>"
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+# Cron
+CRON_SECRET="secret-cron-random"
 
-## Deploy on Vercel
+# App
+NEXT_PUBLIC_APP_NAME="PymeLaboral"
+NEXT_PUBLIC_APP_URL="http://localhost:3000"
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Comandos
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+# Desarrollo
+npm run dev
+
+# Build produccion
+npm run build
+
+# Tests
+npm test
+
+# Push schema a BD
+npx prisma db push
+
+# Generar Prisma Client
+npx prisma generate
+
+# Seed demo (Ferreteria El Tornillo Ltda.)
+npm run db:seed-demo
+```
+
+## Seed Demo
+
+Ejecuta `npm run db:seed-demo` para crear datos de demostracion:
+
+- **Empresa**: Ferreteria El Tornillo Ltda. (RUT 76.543.210-9)
+- **8 trabajadores** con perfiles variados
+- **3 meses** de liquidaciones, asistencia, cotizaciones
+- **Usuarios de prueba**:
+  - OWNER: roberto@eltornillo.cl / Tornillo2026!
+  - ADMIN: admin@eltornillo.cl / Admin2026!
+  - WORKER: claudia@eltornillo.cl / Worker2026!
+
+## Estructura del Proyecto
+
+```
+src/
+  app/
+    (dashboard)/          # Paginas protegidas
+      dashboard/          # Dashboard admin + worker
+      trabajadores/       # CRUD trabajadores
+      contratos/          # Gestion de contratos
+      liquidaciones/      # Liquidaciones + libro
+      cotizaciones/       # Previred + CSV
+      asistencia/         # Control de jornada
+      vacaciones/         # Vacaciones + permisos
+      finiquitos/         # Simulador + PDF
+      ley-karin/          # Protocolo + denuncias
+      compliance/         # Semaforo legal
+      documentos/         # RIOHS + documentos
+      configuracion/      # Config empresa
+      planes/             # Planes y precios
+    api/                  # API Routes (40+ rutas)
+      chat/               # Chat IA
+      cron/emails/        # Cron de emails
+      dashboard/          # Stats + alertas
+    login/                # Auth
+    registro/             # Registro
+    denuncia/             # Canal denuncia (publico)
+  components/
+    chat/                 # Widget chat IA flotante
+    layout/               # Sidebar, Header, Breadcrumbs
+    ui/                   # shadcn/ui components
+  lib/
+    chat/                 # System prompt, contexto, proactivo
+    email/                # Send, templates, scheduler
+    legal/                # Motor de calculo legal
+    pdf/                  # Generadores PDF
+```
+
+## Roles de Usuario
+
+| Rol | Acceso |
+|-----|--------|
+| SUPER_ADMIN | Todo + gestion multi-empresa |
+| SUPERVISOR | Todo en empresas asignadas |
+| OWNER | Todo en su empresa |
+| ADMIN | Gestion operativa |
+| WORKER | Solo sus datos (portal trabajador) |
+
+## Cron de Emails
+
+Para activar los emails automaticos, configurar un cron job que llame:
+
+```
+GET /api/cron/emails?secret=TU_CRON_SECRET
+```
+
+Frecuencia recomendada: cada 6 horas.

@@ -1,0 +1,626 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================
+// AUTH + MULTI-TENANT
+// ============================================
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  passwordHash  String
+  nombre        String
+  role          UserRole  @default(OWNER)
+  activo        Boolean   @default(true)
+  emailVerified DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  lastLoginAt   DateTime?
+
+  empresaId     String?
+  empresa       Empresa?  @relation(fields: [empresaId], references: [id])
+
+  trabajadorId  String?   @unique
+  trabajador    Trabajador? @relation(fields: [trabajadorId], references: [id])
+
+  empresasSupervisa EmpresaSupervisora[]
+
+  auditLogs     AuditLog[]
+  chatMessages  ChatMessage[]
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  SUPERVISOR
+  OWNER
+  ADMIN
+  WORKER
+}
+
+model Empresa {
+  id              String   @id @default(cuid())
+  rut             String   @unique
+  razonSocial     String
+  nombreFantasia  String?
+  giro            String?
+  direccion       String?
+  comuna          String?
+  region          String?
+  telefono        String?
+  email           String?
+
+  representanteNombre  String?
+  representanteRut     String?
+  representanteCargo   String?  @default("Gerente General")
+
+  logoUrl              String?
+  colorPrincipal       String?  @default("#1F4E79")
+
+  mutualidad      String?
+  tasaMutual      Decimal  @default(0.0095)
+  sistemaGratificacion String @default("ART50")
+
+  plan            Plan     @default(STARTER)
+  activo          Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  usuarios        User[]
+  trabajadores    Trabajador[]
+  contratos       Contrato[]
+  liquidaciones   Liquidacion[]
+  cotizaciones    Cotizacion[]
+  asistencias     Asistencia[]
+  vacaciones      Vacacion[]
+  permisos        Permiso[]
+  finiquitos      Finiquito[]
+  documentos      Documento[]
+  denunciasKarin  DenunciaKarin[]
+  supervisoras    EmpresaSupervisora[]
+  auditLogs       AuditLog[]
+  chatMessages    ChatMessage[]
+  chatUsage       ChatUsage[]
+  emailLogs       EmailLog[]
+}
+
+enum Plan {
+  STARTER
+  PROFESIONAL
+  BUSINESS
+}
+
+model EmpresaSupervisora {
+  id          String   @id @default(cuid())
+  empresaId   String
+  userId      String
+  asignadoEn  DateTime @default(now())
+
+  empresa     Empresa  @relation(fields: [empresaId], references: [id])
+  user        User     @relation(fields: [userId], references: [id])
+
+  @@unique([empresaId, userId])
+}
+
+// ============================================
+// TRABAJADORES
+// ============================================
+
+model Trabajador {
+  id                String    @id @default(cuid())
+  empresaId         String
+  rut               String
+  nombre            String
+  apellidoPaterno   String
+  apellidoMaterno   String?
+  fechaNacimiento   DateTime
+  nacionalidad      String    @default("Chilena")
+  sexo              String
+  estadoCivil       String?
+  direccion         String?
+  comuna            String?
+  telefono          String?
+  email             String?
+
+  afp               String
+  salud             String
+  tasaSalud         Decimal   @default(0.07)
+
+  estado            EstadoTrabajador @default(ACTIVO)
+  fechaIngreso      DateTime
+  fechaTermino      DateTime?
+
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  empresa           Empresa   @relation(fields: [empresaId], references: [id])
+  usuario           User?
+  contratos         Contrato[]
+  liquidaciones     Liquidacion[]
+  cotizaciones      Cotizacion[]
+  asistencias       Asistencia[]
+  vacaciones        Vacacion[]
+  permisos          Permiso[]
+  finiquito         Finiquito?
+  documentos        Documento[]
+
+  @@unique([empresaId, rut])
+}
+
+enum EstadoTrabajador {
+  ACTIVO
+  LICENCIA
+  VACACIONES
+  DESVINCULADO
+}
+
+// ============================================
+// CONTRATOS
+// ============================================
+
+model Contrato {
+  id                String         @id @default(cuid())
+  empresaId         String
+  trabajadorId      String
+
+  tipo              TipoContrato
+  fechaInicio       DateTime
+  fechaTermino      DateTime?
+
+  sueldoBase        Decimal
+  gratificacion     Boolean        @default(true)
+  otrosHaberes      Json?
+
+  jornadaTipo       String         @default("COMPLETA")
+  horasSemanales    Int            @default(42)
+  distribucionDias  Int            @default(5)
+
+  cargo             String
+  funciones         String
+  lugarTrabajo      String
+
+  estado            EstadoContrato @default(BORRADOR)
+  fechaEscrituracion DateTime?
+  registradoDT      Boolean        @default(false)
+
+  clausulasExtra    Json?
+
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  empresa           Empresa        @relation(fields: [empresaId], references: [id])
+  trabajador        Trabajador     @relation(fields: [trabajadorId], references: [id])
+}
+
+enum TipoContrato {
+  INDEFINIDO
+  PLAZO_FIJO
+  OBRA_FAENA
+  PART_TIME
+}
+
+enum EstadoContrato {
+  BORRADOR
+  VIGENTE
+  MODIFICADO
+  TERMINADO
+}
+
+// ============================================
+// LIQUIDACIONES
+// ============================================
+
+model Liquidacion {
+  id                String     @id @default(cuid())
+  empresaId         String
+  trabajadorId      String
+
+  periodo           String
+
+  sueldoBase        Decimal
+  gratificacion     Decimal
+  horasExtra        Decimal    @default(0)
+  bonos             Decimal    @default(0)
+  otrosHaberes      Decimal    @default(0)
+  totalHaberes      Decimal
+
+  afp               Decimal
+  comisionAfp       Decimal
+  salud             Decimal
+  cesantiaTrab      Decimal    @default(0)
+  impuestoRenta     Decimal    @default(0)
+  otrosDescuentos   Decimal    @default(0)
+  totalDescuentos   Decimal
+
+  liquido           Decimal
+
+  sis               Decimal
+  cesantiaEmp       Decimal
+  mutual            Decimal
+  aporteReforma     Decimal    @default(0)
+  totalCostoEmp     Decimal
+
+  verificado        Boolean    @default(false)
+  aprobadoPor       String?
+
+  estado            EstadoLiquidacion @default(BORRADOR)
+
+  detalleCalculo    Json?
+
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  empresa           Empresa    @relation(fields: [empresaId], references: [id])
+  trabajador        Trabajador @relation(fields: [trabajadorId], references: [id])
+  cotizacion        Cotizacion?
+}
+
+enum EstadoLiquidacion {
+  BORRADOR
+  VERIFICADA
+  APROBADA
+  PAGADA
+}
+
+// ============================================
+// COTIZACIONES PREVISIONALES
+// ============================================
+
+model Cotizacion {
+  id                String    @id @default(cuid())
+  empresaId         String
+  trabajadorId      String
+  liquidacionId     String    @unique
+
+  periodo           String
+  rentaImponible    Decimal
+
+  afpTrabajador     Decimal
+  comisionAfp       Decimal
+  salud             Decimal
+  cesantiaTrab      Decimal   @default(0)
+  cesantiaEmp       Decimal
+  sis               Decimal
+  mutual            Decimal
+  aporteReforma     Decimal   @default(0)
+
+  estadoPrevired    EstadoPrevired @default(PENDIENTE)
+  fechaPago         DateTime?
+
+  createdAt         DateTime  @default(now())
+
+  empresa           Empresa      @relation(fields: [empresaId], references: [id])
+  trabajador        Trabajador   @relation(fields: [trabajadorId], references: [id])
+  liquidacion       Liquidacion  @relation(fields: [liquidacionId], references: [id])
+}
+
+enum EstadoPrevired {
+  PENDIENTE
+  DECLARADA
+  PAGADA
+  ATRASADA
+}
+
+// ============================================
+// ASISTENCIA
+// ============================================
+
+model Asistencia {
+  id              String    @id @default(cuid())
+  empresaId       String
+  trabajadorId    String
+
+  fecha           DateTime  @db.Date
+  entrada         DateTime?
+  salida          DateTime?
+  horasOrdinarias Decimal?
+  horasExtra      Decimal   @default(0)
+  tipoDia         TipoDia   @default(LABORAL)
+  observacion     String?
+
+  createdAt       DateTime  @default(now())
+
+  empresa         Empresa    @relation(fields: [empresaId], references: [id])
+  trabajador      Trabajador @relation(fields: [trabajadorId], references: [id])
+
+  @@unique([trabajadorId, fecha])
+}
+
+enum TipoDia {
+  LABORAL
+  DOMINGO
+  FERIADO
+  FERIADO_IRRENUNCIABLE
+  LICENCIA
+  VACACION
+  PERMISO
+}
+
+// ============================================
+// VACACIONES Y PERMISOS
+// ============================================
+
+model Vacacion {
+  id              String    @id @default(cuid())
+  empresaId       String
+  trabajadorId    String
+
+  fechaDesde      DateTime  @db.Date
+  fechaHasta      DateTime  @db.Date
+  diasHabiles     Int
+  estado          EstadoSolicitud @default(PENDIENTE)
+  aprobadoPor     String?
+  observacion     String?
+
+  createdAt       DateTime  @default(now())
+
+  empresa         Empresa    @relation(fields: [empresaId], references: [id])
+  trabajador      Trabajador @relation(fields: [trabajadorId], references: [id])
+}
+
+model Permiso {
+  id              String    @id @default(cuid())
+  empresaId       String
+  trabajadorId    String
+
+  tipo            TipoPermiso
+  fecha           DateTime  @db.Date
+  dias            Int       @default(1)
+  conGoce         Boolean   @default(true)
+  estado          EstadoSolicitud @default(PENDIENTE)
+  observacion     String?
+
+  createdAt       DateTime  @default(now())
+
+  empresa         Empresa    @relation(fields: [empresaId], references: [id])
+  trabajador      Trabajador @relation(fields: [trabajadorId], references: [id])
+}
+
+enum TipoPermiso {
+  MATRIMONIO
+  NACIMIENTO_HIJO
+  FALLECIMIENTO
+  MUDANZA
+  EXAMEN_PREVENTIVO
+  OTRO
+}
+
+enum EstadoSolicitud {
+  PENDIENTE
+  APROBADA
+  RECHAZADA
+}
+
+// ============================================
+// FINIQUITO
+// ============================================
+
+model Finiquito {
+  id                    String    @id @default(cuid())
+  empresaId             String
+  trabajadorId          String    @unique
+
+  causal                CausalTermino
+  fechaTermino          DateTime  @db.Date
+  fechaAviso            DateTime? @db.Date
+
+  indemnizacionAnos     Decimal   @default(0)
+  indemnizacionAviso    Decimal   @default(0)
+  vacacionesProp        Decimal   @default(0)
+  remuneracionesPend    Decimal   @default(0)
+  gratificacionProp     Decimal   @default(0)
+  otrosMontos           Decimal   @default(0)
+  total                 Decimal
+
+  estado                EstadoFiniquito @default(BORRADOR)
+
+  detalleCalculo        Json?
+
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  empresa               Empresa    @relation(fields: [empresaId], references: [id])
+  trabajador            Trabajador @relation(fields: [trabajadorId], references: [id])
+}
+
+enum CausalTermino {
+  MUTUO_ACUERDO
+  RENUNCIA
+  MUERTE
+  VENCIMIENTO_PLAZO
+  CONCLUSION_OBRA
+  CASO_FORTUITO
+  CONDUCTA_INDEBIDA
+  INASISTENCIA
+  ABANDONO
+  INCUMPLIMIENTO_GRAVE
+  NECESIDADES_EMPRESA
+  DESAHUCIO
+}
+
+enum EstadoFiniquito {
+  BORRADOR
+  CALCULADO
+  FIRMADO
+  RATIFICADO
+}
+
+// ============================================
+// DOCUMENTOS
+// ============================================
+
+model Documento {
+  id              String    @id @default(cuid())
+  empresaId       String
+  trabajadorId    String?
+
+  tipo            TipoDocumento
+  nombre          String
+  url             String
+
+  createdAt       DateTime  @default(now())
+
+  empresa         Empresa    @relation(fields: [empresaId], references: [id])
+  trabajador      Trabajador? @relation(fields: [trabajadorId], references: [id])
+}
+
+enum TipoDocumento {
+  CONTRATO
+  ANEXO_CONTRATO
+  LIQUIDACION
+  FINIQUITO
+  CERTIFICADO_AFP
+  CERTIFICADO_SALUD
+  CEDULA_IDENTIDAD
+  CERTIFICADO_ANTECEDENTES
+  CAPACITACION
+  ODI
+  LICENCIA_MEDICA
+  RIOHS
+  PROTOCOLO_KARIN
+  OTRO
+}
+
+// ============================================
+// LEY KARIN
+// ============================================
+
+model DenunciaKarin {
+  id                String    @id @default(cuid())
+  empresaId         String
+
+  fecha             DateTime  @default(now())
+  tipoAcoso         TipoAcoso
+  descripcion       String
+  anonima           Boolean   @default(false)
+
+  estado            EstadoDenuncia @default(RECIBIDA)
+  medidasResguardo  String?
+  resultado         String?
+
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  empresa           Empresa   @relation(fields: [empresaId], references: [id])
+}
+
+enum TipoAcoso {
+  SEXUAL
+  LABORAL
+  VIOLENCIA
+}
+
+enum EstadoDenuncia {
+  RECIBIDA
+  EN_INVESTIGACION
+  RESUELTA
+  DERIVADA
+}
+
+// ============================================
+// MOTOR DE REGLAS LEGALES
+// ============================================
+
+model ReglaLegal {
+  id          String   @id @default(cuid())
+  clave       String
+  valor       Decimal
+  vigenciaDesde DateTime @db.Date
+  vigenciaHasta DateTime? @db.Date
+  fuente      String?
+  aprobadoPor String?
+  notas       String?
+
+  createdAt   DateTime @default(now())
+
+  @@index([clave, vigenciaDesde])
+}
+
+// ============================================
+// FERIADOS
+// ============================================
+
+model Feriado {
+  id            String   @id @default(cuid())
+  fecha         DateTime @db.Date
+  nombre        String
+  irrenunciable Boolean  @default(false)
+
+  @@unique([fecha])
+}
+
+// ============================================
+// AUDIT LOG
+// ============================================
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  userId      String?
+  empresaId   String?
+  accion      String
+  recursoId   String?
+  ip          String?
+  detalles    Json?
+  resultado   String   @default("success")
+
+  createdAt   DateTime @default(now())
+
+  user        User?    @relation(fields: [userId], references: [id])
+  empresa     Empresa? @relation(fields: [empresaId], references: [id])
+
+  @@index([empresaId, createdAt])
+  @@index([userId, createdAt])
+}
+
+// ============================================
+// CHAT IA
+// ============================================
+
+model ChatMessage {
+  id          String   @id @default(cuid())
+  empresaId   String
+  userId      String
+  role        String   // "USER" o "ASSISTANT"
+  content     String   @db.Text
+  createdAt   DateTime @default(now())
+
+  empresa     Empresa  @relation(fields: [empresaId], references: [id])
+  user        User     @relation(fields: [userId], references: [id])
+
+  @@index([empresaId, createdAt])
+}
+
+model ChatUsage {
+  id          String   @id @default(cuid())
+  empresaId   String
+  fecha       DateTime @db.Date
+  consultas   Int      @default(0)
+  limite      Int
+
+  empresa     Empresa  @relation(fields: [empresaId], references: [id])
+
+  @@unique([empresaId, fecha])
+}
+
+// ============================================
+// EMAIL LOG
+// ============================================
+
+model EmailLog {
+  id            String   @id @default(cuid())
+  empresaId     String
+  tipo          String   // "URGENTE", "RESUMEN", "RECORDATORIO"
+  destinatario  String
+  subject       String?
+  createdAt     DateTime @default(now())
+
+  empresa       Empresa  @relation(fields: [empresaId], references: [id])
+
+  @@index([empresaId, createdAt])
+}
